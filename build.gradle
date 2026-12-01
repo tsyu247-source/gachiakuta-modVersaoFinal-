@@ -1,14 +1,67 @@
 plugins {
     id 'java'
-    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+    id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
+
 group = 'com.gachiakuta'
 version = '0.1.0'
+
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
 minecraft {
     mappings channel: 'official', version: '1.21.1'
+    reobf = false
 }
-repositories { mavenCentral() }
-dependencies { minecraft 'net.minecraftforge:forge:1.21.1-52.0.1' }
-tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
-tasks.named('jar').configure { if (tasks.findByName('reobfJar') != null) finalizedBy 'reobfJar' }
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.21.1-52.0.28'
+    implementation('net.sf.jopt-simple:jopt-simple:5.0.4') {
+        version { strictly '5.0.4' }
+    }
+}
+
+sourceSets.main.java {
+    srcDirs = ['.']
+    include 'Main.java'
+}
+
+tasks.named('processResources') {
+    from('mods.toml') {
+        into 'META-INF'
+    }
+    from('pack.mcmeta')
+    from('watchman.json') {
+        into 'assets/gachiakuta/models/item'
+    }
+    from('en_us.json', 'pt_br.json') {
+        into 'assets/gachiakuta/lang'
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar).configure {
+    doLast {
+        def required = [
+            'com/gachiakuta/mod/Main.class',
+            'com/gachiakuta/mod/Main$Watchman.class',
+            'META-INF/mods.toml',
+            'assets/gachiakuta/models/item/watchman.json',
+            'assets/gachiakuta/lang/pt_br.json',
+            'pack.mcmeta'
+        ]
+        new java.util.zip.ZipFile(archiveFile.get().asFile).withCloseable { zip ->
+            required.each { path ->
+                if (zip.getEntry(path) == null) {
+                    throw new GradleException("Arquivo ausente no JAR: " + path)
+                }
+            }
+        }
+    }
+}
