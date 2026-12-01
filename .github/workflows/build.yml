@@ -5,7 +5,6 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
 
@@ -18,17 +17,67 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Compilar Mod
+      - name: Organizar projeto
         run: |
-          BUILD_FILE=$(find . -name build.gradle -type f | head -n 1)
-          if [ -z "$BUILD_FILE" ]; then
-            echo "Arquivo build.gradle nao encontrado!"
-            exit 1
-          fi
-          gradle -p "$(dirname "$BUILD_FILE")" clean build --stacktrace
+          mkdir -p src/main/java/com/gachiakuta/mod
+          mkdir -p src/main/resources/META-INF
+          mkdir -p src/main/resources/assets/gachiakuta/models/item
+          mkdir -p src/main/resources/assets/gachiakuta/lang
+          cp Main.java src/main/java/com/gachiakuta/mod/
+          cp mods.toml src/main/resources/META-INF/
+          cp pack.mcmeta src/main/resources/
+          cp watchman.json src/main/resources/assets/gachiakuta/models/item/
+          cp en_us.json pt_br.json src/main/resources/assets/gachiakuta/lang/
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'java'
+              id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
+          }
+          group = 'com.gachiakuta'
+          version = '0.1.0'
+          java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+          minecraft {
+              mappings channel: 'official', version: '1.21.1'
+              reobf = false
+          }
+          repositories { mavenCentral() }
+          dependencies {
+              minecraft 'net.minecraftforge:forge:1.21.1-52.0.28'
+              implementation('net.sf.jopt-simple:jopt-simple:5.0.4') {
+                  version { strictly '5.0.4' }
+              }
+          }
+          tasks.withType(JavaCompile).configureEach {
+              options.encoding = 'UTF-8'
+          }
+          EOF
+
+      - name: Compilar mod
+        run: gradle clean build --stacktrace
+
+      - name: Validar JAR
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          jar = Path('build/libs/gachiakuta-0.1.0.jar')
+          with ZipFile(jar) as z:
+              required = {
+                  'com/gachiakuta/mod/Main.class',
+                  'com/gachiakuta/mod/Main$Watchman.class',
+                  'META-INF/mods.toml',
+                  'assets/gachiakuta/models/item/watchman.json',
+                  'assets/gachiakuta/lang/pt_br.json'
+              }
+              missing = required - set(z.namelist())
+              if missing:
+                  raise SystemExit('Arquivos ausentes: ' + str(missing))
+          print('JAR validado:', jar, jar.stat().st_size, 'bytes')
+          PY
 
       - uses: actions/upload-artifact@v4
         with:
           name: Gachiakuta-JAR
-          path: '**/build/libs/*.jar'
+          path: build/libs/gachiakuta-0.1.0.jar
           if-no-files-found: error
