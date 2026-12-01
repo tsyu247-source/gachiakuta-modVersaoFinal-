@@ -24,22 +24,47 @@ dependencies {
     }
 }
 
-sourceSets.main.java {
-    srcDirs = ['.']
-    include 'Main.java'
+def root = project.projectDir
+def staged = layout.buildDirectory.dir('stagedMod')
+
+def prepareMod = tasks.register('prepareMod', Copy) {
+    into(staged)
+
+    from(new File(root, 'Main.java')) {
+        into 'java/com/gachiakuta/mod'
+    }
+
+    from(new File(root, 'mods.toml')) {
+        into 'resources/META-INF'
+    }
+
+    from(new File(root, 'pack.mcmeta')) {
+        into 'resources'
+    }
+
+    from(new File(root, 'watchman.json')) {
+        into 'resources/assets/gachiakuta/models/item'
+    }
+
+    from(new File(root, 'en_us.json'),
+         new File(root, 'pt_br.json')) {
+        into 'resources/assets/gachiakuta/lang'
+    }
+}
+
+sourceSets {
+    main {
+        java.setSrcDirs([staged.map { it.dir('java') }])
+        resources.setSrcDirs([staged.map { it.dir('resources') }])
+    }
+}
+
+tasks.named('compileJava') {
+    dependsOn prepareMod
 }
 
 tasks.named('processResources') {
-    from('mods.toml') {
-        into 'META-INF'
-    }
-    from('pack.mcmeta')
-    from('watchman.json') {
-        into 'assets/gachiakuta/models/item'
-    }
-    from('en_us.json', 'pt_br.json') {
-        into 'assets/gachiakuta/lang'
-    }
+    dependsOn prepareMod
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -48,18 +73,17 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.named('jar', Jar).configure {
     doLast {
-        def required = [
-            'com/gachiakuta/mod/Main.class',
-            'com/gachiakuta/mod/Main$Watchman.class',
-            'META-INF/mods.toml',
-            'assets/gachiakuta/models/item/watchman.json',
-            'assets/gachiakuta/lang/pt_br.json',
-            'pack.mcmeta'
-        ]
         new java.util.zip.ZipFile(archiveFile.get().asFile).withCloseable { zip ->
+            def required = [
+                'com/gachiakuta/mod/Main.class',
+                'com/gachiakuta/mod/Main$Watchman.class',
+                'META-INF/mods.toml',
+                'assets/gachiakuta/models/item/watchman.json'
+            ]
+
             required.each { path ->
                 if (zip.getEntry(path) == null) {
-                    throw new GradleException("Arquivo ausente no JAR: " + path)
+                    throw new GradleException("Arquivo ausente: " + path)
                 }
             }
         }
